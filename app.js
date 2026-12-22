@@ -1,3 +1,4 @@
+import {build} from './import.js';
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {TDSLoader} from './vendor/TDSLoader.js';
@@ -28,11 +29,33 @@ function draw(){
 }
 function show(ref){const p=cur.parts.find(p=>p.ref===ref);sel=ref;
   $('info').textContent=`${p.name}\n${p.ref}\n${p.length??'?'} × ${p.width??'?'} × ${p.thick??'?'} mm${p.object?'':'\nNon reliée à la 3D : à relier sur le PC'}`;draw()}
+// Les QR OptiNest contiennent le nom de la pièce : s'il y en a plusieurs, l'ouvrier choisit
+const norm=n=>n.split(' | ').pop().replace(/(_\d+| *\(\d+\))+$/,'').replace(/([a-z\]])\d$/i,'$1').replace(/…$/,'').trim().toLowerCase();
+async function mark(p){$('choices').replaceChildren();p.done=1;show(p.ref);navigator.vibrate?.(100);await save(cur)}
 async function scan(code){
-  const name=Object.keys(packs).find(n=>packs[n].parts.some(p=>p.ref===code));
-  if(!name){$('info').textContent='Référence inconnue : '+code;return}
-  if(cur!==packs[name])open(name);
-  cur.parts.find(p=>p.ref===code).done=1;show(code);navigator.vibrate?.(100);await save(cur);
+  // texte fixe ajouté dans les options OptiNest avant la référence
+  code=code.replace(/^.*r[eé]f[eé]r[ae]nce\s*:?\s*/i,'').trim();
+  $('choices').replaceChildren();
+  // QR « PROJET#pièce » : limite la recherche au projet ; QR = nom du projet seul : l'ouvre
+  const plat=t=>t.toLowerCase().replace(/[_\s]+/g,' ').trim();
+  let tag='';if(code.includes('#')){[tag,code]=code.split('#',2).map(x=>x.trim())}
+  // OptiNest colle le projet et la référence : « CUISINE Mme FATIMASocle »
+  if(!tag){for(const k of Object.values(packs))for(const nom of [k.projet,k.name]){if(!nom)continue;
+    const re=new RegExp('^'+nom.split(/[_\s]+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[_\\s]*'),'i'),m=code.match(re);
+    if(m&&m[0].length<code.length&&(!tag||nom.length>tag.length)){tag=nom}}
+    if(tag){const re=new RegExp('^'+tag.split(/[_\s]+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[_\\s]*')+'[\\s#:-]*','i');code=code.replace(re,'')}}
+  const projet=!tag&&Object.keys(packs).find(n=>plat(n)===plat(code));
+  if(projet){open(projet);$('info').textContent=`Projet ${projet} ouvert. Ce QR ne désigne pas une pièce.`;return}
+  // Recherche dans tous les projets, le projet ouvert en premier
+  const all=Object.values(packs).filter(k=>!tag||plat(k.name).includes(plat(tag))||plat(k.projet||'')===plat(tag)).sort((a,b)=>(b===cur)-(a===cur)).flatMap(k=>k.parts.map(p=>({k,p})));
+  let found=all.filter(x=>x.p.ref===code);
+  if(!found.length)found=all.filter(x=>norm(x.p.name)===norm(code));
+  const go=({k,p})=>{if(cur!==k)open(k.name);return mark(p)};
+  if(!found.length){$('info').textContent='Pièce inconnue : '+code;return}
+  if(found.length===1)return go(found[0]);
+  $('info').textContent=`${code} : ${found.length} pièces.\nChoisissez selon le projet, le caisson et la dimension de l’étiquette.`;
+  $('choices').replaceChildren(...found.sort((a,b)=>a.p.done-b.p.done).map(x=>{const t=document.createElement('button');t.style.cssText='display:block;width:100%;text-align:left;white-space:pre-line';
+    t.textContent=`${x.p.done?'✓ ':''}${x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
 }
 function list(){$('proj').replaceChildren(...Object.keys(packs).map(n=>new Option(n)))}
 $('file').onchange=async e=>{try{const p=JSON.parse(await e.target.files[0].text());if(!p.model||!p.parts)throw 0;
@@ -58,3 +81,20 @@ new ResizeObserver(()=>{R.setSize(view.clientWidth,view.clientHeight);cam.aspect
 R.setAnimationLoop(()=>R.render(scene,cam));
 (await store('readonly')).getAll().onsuccess=e=>{e.target.result.forEach(p=>packs[p.name]=p);list();if($('proj').value)open($('proj').value)};
 navigator.serviceWorker?.register('sw.js');
+
+// Plusieurs fichiers ou un dossier : chaque .3ds est associé au .dxf de même nom ; les PDF sont ignorés
+async function importer(e){
+  const files=[...e.target.files],key=f=>(f.webkitRelativePath||f.name).replace(/\.[^.]+$/,'').toLowerCase();
+  const models=files.filter(f=>/\.3ds$/i.test(f.name)),errors=[];let n=0,last;
+  for(const m of models){
+    const d=files.find(f=>/\.dxf$/i.test(f.name)&&key(f)===key(m));
+    if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
+    $('info').textContent='Import de '+m.name+'…';
+    try{const p=await build(m,d);p.parts.forEach(q=>q.done=packs[p.name]?.parts.find(o=>o.ref===q.ref&&o.name===q.name)?.done||0);packs[p.name]=p;await save(p);n++;last=p.name}
+    catch(x){errors.push(m.name+' : '+x.message)}
+  }
+  if(last){list();open(last)}
+  $('info').textContent=models.length?[`${n} projet(s) importé(s).`,...errors].join('\n'):'Aucun fichier .3ds trouvé.';e.target.value='';
+}
+$('cao').onchange=$('dir').onchange=importer;
+navigator.storage?.persist?.();

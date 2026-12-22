@@ -7,9 +7,9 @@ button,.btn,input,select{font:inherit;padding:12px;margin:4px 0;box-sizing:borde
 #scan{width:100%;background:#b84a00;color:#fff;border:0;border-radius:6px;font-size:20px}
 #info{white-space:pre-line;font-size:18px;font-weight:600}li{padding:10px 0;border-bottom:1px solid #c5ced3}
 </style>
-<main><label class="btn">Importer un meuble <input type="file" id="file" accept=".json"></label><select id="proj"></select>
+<main><label class="btn">Importer un dossier <input type="file" id="dir" webkitdirectory></label><label class="btn">ou des fichiers 3DS + DXF <input type="file" id="cao" multiple></label><label class="btn">Importer un meuble <input type="file" id="file" accept=".json"></label><select id="proj"></select>
 <button id="scan">Scanner un QR</button><video id="v" playsinline muted></video>
-<input id="code" placeholder="ou taper la référence"><div id="info">Importez un meuble.</div></main>
+<input id="code" placeholder="ou taper la référence"><div id="info">Importez un meuble.</div><div id="choices"></div></main>
 <div id="view"></div><main><label>Éclaté <input type="range" id="explode" max="100" value="0"></label><p id="count"></p><ul id="list"></ul></main>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script src="vendor/jsQR.js"></script><script type="module" src="app.js"></script>

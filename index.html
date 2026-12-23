@@ -1,15 +1,22 @@
 <!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Atelier</title>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <style>
-body{margin:0;font:16px system-ui,sans-serif;background:#e8ecee;color:#17242b;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-main{padding:10px}#view{height:45vh}video{width:100%;max-height:35vh;display:none;background:#000}
-button,.btn,input,select{font:inherit;padding:12px;margin:4px 0;box-sizing:border-box}
-#scan{width:100%;background:#b84a00;color:#fff;border:0;border-radius:6px;font-size:20px}
-#info{white-space:pre-line;font-size:18px;font-weight:600}li{padding:10px 0;border-bottom:1px solid #c5ced3}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;font:16px system-ui,sans-serif;background:#e8ecee;color:#17242b;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{padding:14px;display:flex;flex-direction:column;gap:12px;max-width:560px;margin:auto}header{display:flex;justify-content:space-between;align-items:center;gap:8px}h1{margin:0;font-size:22px}
+.card{background:#fff;border-radius:14px;padding:12px}button,.btn,input{font:inherit;min-height:44px;border:1px solid #8a979e;border-radius:10px;background:#fff;color:inherit;padding:10px 14px}
+#scan{align-self:center;width:150px;height:150px;border-radius:50%;border:0;background:#b84a00;display:flex;align-items:center;justify-content:center}#scan svg{width:72px;height:72px}
+.result #scan{width:76px;height:76px}.result #scan svg{width:36px;height:36px}
+#view{height:46vh;border-radius:14px;overflow:hidden;background:#fff}video{width:100%;max-height:45vh;background:#000;border-radius:14px}
+#info{white-space:pre-line;font-size:17px}#choices button{display:block;width:100%;text-align:left;white-space:pre-line;margin-bottom:6px}
 </style>
-<main><label class="btn">Importer un dossier <input type="file" id="dir" webkitdirectory></label><label class="btn">ou des fichiers 3DS + DXF <input type="file" id="cao" multiple></label><label class="btn">Importer un meuble <input type="file" id="file" accept=".json"></label><select id="proj"></select>
-<button id="scan">Scanner un QR</button><video id="v" playsinline muted></video>
-<input id="code" placeholder="ou taper la référence"><div id="info">Importez un meuble.</div><div id="choices"></div></main>
-<div id="view"></div><main><label>Éclaté <input type="range" id="explode" max="100" value="0"></label><p id="count"></p><ul id="list"></ul></main>
+<main>
+<header><h1 id="title">Atelier</h1><label class="btn">+ Importer<input type="file" id="cao" multiple hidden></label></header>
+<video id="v" playsinline muted hidden></video>
+<div id="view" hidden></div>
+<div id="info" class="card" hidden></div><div id="choices"></div>
+<button id="explode" hidden>Vue éclatée</button>
+<button id="scan" aria-label="Scanner un QR"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 12h10"/></svg></button>
+<input id="code" placeholder="ou taper la référence">
+</main>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 <script src="vendor/jsQR.js"></script><script type="module" src="app.js"></script>

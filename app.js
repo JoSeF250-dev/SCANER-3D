@@ -11,7 +11,7 @@ const idb=new Promise((ok,ko)=>{const r=indexedDB.open('atelier',1);r.onupgraden
 const store=async mode=>(await idb).transaction('m',mode).objectStore('m');
 const save=async p=>(await store('readwrite')).put(p);
 function open(name){
-  cur=packs[name];if(!cur)return;$('proj').value=name;sel=null;if(model)scene.remove(model);
+  cur=packs[name];if(!cur)return;sel=null;if(model)scene.remove(model);
   model=new TDSLoader().parse(Uint8Array.from(atob(cur.model),c=>c.charCodeAt(0)).buffer,'');model.rotation.x=-Math.PI/2;
   meshes=[];const seen={},all=new THREE.Box3();model.traverse(m=>{if(m.isMesh)meshes.push(m)});
   meshes.forEach(m=>{const n=m.name||'piece';seen[n]=(seen[n]||0)+1;m.userData.key=n+'#'+seen[n];
@@ -23,15 +23,17 @@ function open(name){
 }
 function draw(){
   meshes.forEach(m=>{const p=cur.parts.find(p=>p.object===m.userData.key),on=p&&p.ref===sel,x=m.material;
-    x.color.set(on?0xff6a00:p&&p.done?0x2e8b57:0xd8c3a0);x.transparent=!!sel&&!on;x.opacity=x.transparent?.25:1;x.depthWrite=!x.transparent;x.needsUpdate=true});
-  $('list').replaceChildren(...cur.parts.map(p=>{const li=document.createElement('li');li.textContent=`${p.done?'✓ ':''}${p.ref} : ${p.name}`;li.onclick=()=>show(p.ref);return li}));
-  const n=cur.parts.filter(p=>p.done).length;$('count').textContent=`${n} montées, ${cur.parts.length-n} restantes`;
+    x.color.set(on?0xff6a00:0xd8c3a0);x.transparent=!!sel&&!on;x.opacity=x.transparent?.22:1;x.depthWrite=!x.transparent;x.needsUpdate=true});
 }
+function info(t){$('info').textContent=t;$('info').hidden=!t}
 function show(ref){const p=cur.parts.find(p=>p.ref===ref);sel=ref;
-  $('info').textContent=`${p.name}\n${p.ref}\n${p.length??'?'} × ${p.width??'?'} × ${p.thick??'?'} mm${p.object?'':'\nNon reliée à la 3D : à relier sur le PC'}`;draw()}
+  const [cab,...rest]=p.name.split(' | '),piece=rest.join(' | ')||cab,m=meshes.find(m=>m.userData.key===p.object);
+  $('view').hidden=$('explode').hidden=false;document.querySelector('main').classList.add('result');$('title').textContent=piece.replace(/([a-z\]])\d$/i,'$1');
+  let pos='';if(m){const s=m.geometry.boundingBox.getSize(new THREE.Vector3()).toArray(),t=s.indexOf(Math.min(...s));pos='\nPosition : '+['verticale, de côté','verticale, de face','horizontale'][t]}
+  info(`${rest.length?cab+'\n':''}${cur.projet||cur.name}\n${p.length} × ${p.width} × ${p.thick} mm${pos}`);draw()}
 // Les QR OptiNest contiennent le nom de la pièce : s'il y en a plusieurs, l'ouvrier choisit
 const norm=n=>n.split(' | ').pop().replace(/(_\d+| *\(\d+\))+$/,'').replace(/([a-z\]])\d$/i,'$1').replace(/…$/,'').trim().toLowerCase();
-async function mark(p){$('choices').replaceChildren();p.done=1;show(p.ref);navigator.vibrate?.(100);await save(cur)}
+function mark(p){$('choices').replaceChildren();show(p.ref);navigator.vibrate?.(100)}
 async function scan(code){
   // texte fixe ajouté dans les options OptiNest avant la référence
   code=code.replace(/^.*r[eé]f[eé]r[ae]nce\s*:?\s*/i,'').trim();
@@ -45,32 +47,27 @@ async function scan(code){
     if(m&&m[0].length<code.length&&(!tag||nom.length>tag.length)){tag=nom}}
     if(tag){const re=new RegExp('^'+tag.split(/[_\s]+/).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('[_\\s]*')+'[\\s#:-]*','i');code=code.replace(re,'')}}
   const projet=!tag&&Object.keys(packs).find(n=>plat(n)===plat(code));
-  if(projet){open(projet);$('info').textContent=`Projet ${projet} ouvert. Ce QR ne désigne pas une pièce.`;return}
+  if(projet){open(projet);info('Ce QR ne désigne pas une pièce.');return}
   // Recherche dans tous les projets, le projet ouvert en premier
   const all=Object.values(packs).filter(k=>!tag||plat(k.name).includes(plat(tag))||plat(k.projet||'')===plat(tag)).sort((a,b)=>(b===cur)-(a===cur)).flatMap(k=>k.parts.map(p=>({k,p})));
   let found=all.filter(x=>x.p.ref===code);
   if(!found.length)found=all.filter(x=>norm(x.p.name)===norm(code));
   const go=({k,p})=>{if(cur!==k)open(k.name);return mark(p)};
-  if(!found.length){$('info').textContent='Pièce inconnue : '+code;return}
+  if(!found.length){info('Pièce inconnue : '+code);return}
   if(found.length===1)return go(found[0]);
-  $('info').textContent=`${code} : ${found.length} pièces.\nChoisissez selon le projet, le caisson et la dimension de l’étiquette.`;
-  $('choices').replaceChildren(...found.sort((a,b)=>a.p.done-b.p.done).map(x=>{const t=document.createElement('button');t.style.cssText='display:block;width:100%;text-align:left;white-space:pre-line';
-    t.textContent=`${x.p.done?'✓ ':''}${x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
+  info(`${code} : ${found.length} pièces.\nChoisissez le caisson et la dimension de l’étiquette.`);$('view').hidden=$('explode').hidden=true;
+  $('choices').replaceChildren(...found.map(x=>{const t=document.createElement('button');    t.textContent=`${x.k.projet||x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
 }
-function list(){$('proj').replaceChildren(...Object.keys(packs).map(n=>new Option(n)))}
-$('file').onchange=async e=>{try{const p=JSON.parse(await e.target.files[0].text());if(!p.model||!p.parts)throw 0;
-  p.parts.forEach(q=>q.done=packs[p.name]?.parts.find(o=>o.ref===q.ref)?.done||0);packs[p.name]=p;await save(p);list();open(p.name);$('info').textContent='Meuble importé. Scannez une pièce.'}
-  catch{$('info').textContent='Fichier meuble invalide.'}e.target.value=''};
-$('proj').onchange=e=>open(e.target.value);
+let eclate=false;
+function explode(){meshes.forEach(m=>m.position.copy(m.userData.base).addScaledVector(m.userData.dir,eclate?.35:0))}
+$('explode').onclick=()=>{eclate=!eclate;$('explode').textContent=eclate?'Vue assemblée':'Vue éclatée';explode()};
 $('code').onchange=e=>{const v=e.target.value.trim();e.target.value='';if(v)scan(v)};
-function explode(){meshes.forEach(m=>m.position.copy(m.userData.base).addScaledVector(m.userData.dir,$('explode').value/100))}
-$('explode').oninput=explode;
 let stream;const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
-function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;$('v').style.display='none';$('scan').textContent='Scanner un QR'}
+function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;$('v').hidden=true}
 $('scan').onclick=async()=>{
   if(stream)return stop();
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){$('info').textContent='Caméra refusée ou indisponible ('+e.name+')';return}
-  const v=$('v');v.srcObject=stream;v.style.display='block';$('scan').textContent='Arrêter la caméra';await v.play();
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})}catch(e){info('Caméra refusée ou indisponible ('+e.name+')');return}
+  const v=$('v');v.srcObject=stream;v.hidden=false;await v.play();
   (function loop(){if(!stream)return;
     if(v.videoWidth){cv.width=640;cv.height=640*v.videoHeight/v.videoWidth;cx.drawImage(v,0,0,cv.width,cv.height);
       const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);
@@ -79,22 +76,22 @@ $('scan').onclick=async()=>{
 };
 new ResizeObserver(()=>{R.setSize(view.clientWidth,view.clientHeight);cam.aspect=view.clientWidth/view.clientHeight;cam.updateProjectionMatrix()}).observe(view);
 R.setAnimationLoop(()=>R.render(scene,cam));
-(await store('readonly')).getAll().onsuccess=e=>{e.target.result.forEach(p=>packs[p.name]=p);list();if($('proj').value)open($('proj').value)};
+(await store('readonly')).getAll().onsuccess=e=>{e.target.result.forEach(p=>packs[p.name]=p)};
 navigator.serviceWorker?.register('sw.js');
 
 // Plusieurs fichiers ou un dossier : chaque .3ds est associé au .dxf de même nom ; les PDF sont ignorés
 async function importer(e){
-  const files=[...e.target.files],key=f=>(f.webkitRelativePath||f.name).replace(/\.[^.]+$/,'').toLowerCase();
-  const models=files.filter(f=>/\.3ds$/i.test(f.name)),errors=[];let n=0,last;
+  const files=[...e.target.files],key=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
+  const models=files.filter(f=>/\.3ds$/i.test(f.name)),dxfs=files.filter(f=>/\.dxf$/i.test(f.name)),errors=[];let n=0;
+  info('Patientez…');
   for(const m of models){
-    const d=files.find(f=>/\.dxf$/i.test(f.name)&&key(f)===key(m));
-    if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
-    $('info').textContent='Import de '+m.name+'…';
-    try{const p=await build(m,d);p.parts.forEach(q=>q.done=packs[p.name]?.parts.find(o=>o.ref===q.ref&&o.name===q.name)?.done||0);packs[p.name]=p;await save(p);n++;last=p.name}
-    catch(x){errors.push(m.name+' : '+x.message)}
+    // même nom, ou le seul DXF quand il n'y a qu'un projet
+    const d=dxfs.find(f=>key(f)===key(m))||(models.length===1&&dxfs.length===1?dxfs[0]:null);
+    if(!d){errors.push(m.name+' : ajoutez aussi le fichier DXF de même nom');continue}
+    try{const p=await build(m,d);packs[p.name]=p;await save(p);n++}catch(x){errors.push(m.name+' : '+x.message)}
   }
-  if(last){list();open(last)}
-  $('info').textContent=models.length?[`${n} projet(s) importé(s).`,...errors].join('\n'):'Aucun fichier .3ds trouvé.';e.target.value='';
+  if(!models.length)errors.push('Choisissez ensemble les fichiers 3DS et DXF.');
+  info(errors.length?errors.join('\n'):'Prêt. Scannez une pièce.');e.target.value='';
 }
-$('cao').onchange=$('dir').onchange=importer;
+$('cao').onchange=importer;
 navigator.storage?.persist?.();

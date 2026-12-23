@@ -133,5 +133,32 @@ $('scan').onclick=async()=>{
       if(r&&r.data){stop();scan(r.data.trim());return}}
     requestAnimationFrame(loop)})();
 };
-(await store('readonly')).getAll().onsuccess=e=>e.target.result.forEach(p=>packs[p.name]=p);
+(await store('readonly')).getAll().onsuccess=e=>{e.target.result.forEach(p=>packs[p.name]=p);synchroniser()};
 navigator.serviceWorker?.register('sw.js');
+
+// Projets partagés : dossier « projets » du dépôt GitHub (paires .3ds + .dxf de même nom)
+const DEPOT=location.hostname.endsWith('.github.io')?location.hostname.split('.')[0]+'/'+location.pathname.split('/')[1]:'JoSeF250-dev/SCANER-3D';
+var enCours;
+async function synchroniser(){
+  if(enCours||!navigator.onLine)return;enCours=true;
+  try{
+    const r=await fetch(`https://api.github.com/repos/${DEPOT}/contents/projets`,{cache:'no-store'});
+    if(!r.ok&&r.status!==404)return;
+    const files=r.ok?await r.json():[],vus=new Set(),errors=[];
+    const base=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
+    for(const m of files.filter(f=>/\.3ds$/i.test(f.name))){
+      const d=files.find(f=>/\.dxf$/i.test(f.name)&&base(f)===base(m));
+      if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
+      const ver=m.sha+d.sha,name=m.name.replace(/\.3ds$/i,'');vus.add(name);
+      if(packs[name]?.ver===ver)continue;
+      try{const get=async f=>{const x=await fetch(f.download_url);if(!x.ok)throw new Error('téléchargement impossible');return new File([await x.blob()],f.name)};
+        const p=await build(await get(m),await get(d));p.ver=ver;packs[p.name]=p;await save(p)}
+      catch(x){errors.push(m.name+' : '+x.message)}
+    }
+    // un projet partagé supprimé de GitHub disparaît aussi des appareils
+    for(const n of Object.keys(packs))if(packs[n].ver&&!vus.has(n)){delete packs[n];(await store('readwrite')).delete(n)}
+    if(errors.length)info(errors.join('\n'));
+  }catch{/* hors ligne : on garde les projets déjà enregistrés */}
+  finally{enCours=false}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchroniser()});

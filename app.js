@@ -104,19 +104,20 @@ async function scan(code){
 }
 // Les fichiers peuvent être choisis ensemble ou l'un après l'autre
 const attente=new Map();
+let partages=0,echecs=0;
 async function importer(e){
   for(const f of e.target.files)if(/\.(3ds|dxf)$/i.test(f.name))attente.set(f.name.toLowerCase(),f);
   e.target.value='';
   const de=x=>[...attente.values()].filter(f=>f.name.toLowerCase().endsWith(x)),key=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
-  const models=de('.3ds'),dxfs=de('.dxf'),errors=[];let n=0;
+  const models=de('.3ds'),dxfs=de('.dxf'),errors=[];let n=0;partages=0;
   if(!models.length||!dxfs.length)return info(models.length?'3DS reçu. Appuyez encore sur « + Importer » et choisissez le DXF.':dxfs.length?'DXF reçu. Appuyez encore sur « + Importer » et choisissez le 3DS.':'Choisissez le fichier 3DS et le fichier DXF.');
   info('Patientez…');
   for(const m of models){
     const d=dxfs.find(f=>key(f)===key(m))||(models.length===1&&dxfs.length===1?dxfs[0]:null);
     if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
-    try{const p=await build(m,d);packs[p.name]=p;await save(p);n++}catch(x){errors.push(m.name+' : '+x.message)}
+    try{const p=await build(m,d);packs[p.name]=p;await save(p);n++;if(localStorage.jeton){await publier(m,d,p);partages++}}catch(x){errors.push(m.name+' : '+x.message)}
   }
-  attente.clear();info(errors.length?errors.join('\n'):'Prêt. Scannez une pièce.');
+  attente.clear();info(errors.length?errors.join('\n'):partages?'Prêt. Projet envoyé à tous les appareils.':'Prêt. Scannez une pièce.');
 }
 $('cao').onchange=importer;
 $('code').onchange=e=>{const v=e.target.value.trim();e.target.value='';if(v)scan(v)};
@@ -162,3 +163,19 @@ async function synchroniser(){
   finally{enCours=false}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchroniser()});
+
+// Envoi vers le dossier partagé, seulement depuis l'appareil qui a la clé (PC du bureau)
+async function publier(m,d,p){
+  const shas=[],base=m.name.replace(/\.3ds$/i,''),headers={Authorization:'Bearer '+localStorage.jeton,Accept:'application/vnd.github+json'};
+  for(const [f,ext] of [[m,'.3ds'],[d,'.dxf']]){
+    const url=`https://api.github.com/repos/${DEPOT}/contents/projets/${encodeURIComponent(base+ext)}`;
+    const old=await fetch(url,{headers,cache:'no-store'});
+    let bin='';new Uint8Array(await f.arrayBuffer()).forEach(x=>bin+=String.fromCharCode(x));
+    const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Projet '+base,content:btoa(bin),sha:old.ok?(await old.json()).sha:undefined})});
+    if(!r.ok)throw new Error('enregistré sur ce PC, mais l’envoi a échoué ('+r.status+'). Vérifiez la clé de partage.');
+    shas.push((await r.json()).content.sha);
+  }
+  p.ver=shas.join('');await save(p);
+}
+$('cle').onclick=()=>{const k=prompt('Clé de partage GitHub (uniquement sur le PC du bureau) :',localStorage.jeton||'');
+  if(k===null)return;if(k.trim())localStorage.jeton=k.trim();else localStorage.removeItem('jeton');info(k.trim()?'Partage activé sur cet appareil.':'Partage désactivé.')};

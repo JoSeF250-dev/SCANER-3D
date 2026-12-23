@@ -102,18 +102,21 @@ async function scan(code){
   info(`${code} : ${found.length} pièces.\nChoisissez le caisson et la dimension de l’étiquette.`);ecran('');
   $('choices').replaceChildren(...found.map(x=>{const t=document.createElement('button');    t.textContent=`${x.k.projet||x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
 }
+// Les fichiers peuvent être choisis ensemble ou l'un après l'autre
+const attente=new Map();
 async function importer(e){
-  const files=[...e.target.files],key=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
-  const models=files.filter(f=>/\.3ds$/i.test(f.name)),dxfs=files.filter(f=>/\.dxf$/i.test(f.name)),errors=[];let n=0;
+  for(const f of e.target.files)if(/\.(3ds|dxf)$/i.test(f.name))attente.set(f.name.toLowerCase(),f);
+  e.target.value='';
+  const de=x=>[...attente.values()].filter(f=>f.name.toLowerCase().endsWith(x)),key=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
+  const models=de('.3ds'),dxfs=de('.dxf'),errors=[];let n=0;
+  if(!models.length||!dxfs.length)return info(models.length?'3DS reçu. Appuyez encore sur « + Importer » et choisissez le DXF.':dxfs.length?'DXF reçu. Appuyez encore sur « + Importer » et choisissez le 3DS.':'Choisissez le fichier 3DS et le fichier DXF.');
   info('Patientez…');
   for(const m of models){
-    // même nom, ou le seul DXF quand il n'y a qu'un projet
     const d=dxfs.find(f=>key(f)===key(m))||(models.length===1&&dxfs.length===1?dxfs[0]:null);
-    if(!d){errors.push(m.name+' : ajoutez aussi le fichier DXF de même nom');continue}
+    if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
     try{const p=await build(m,d);packs[p.name]=p;await save(p);n++}catch(x){errors.push(m.name+' : '+x.message)}
   }
-  if(!models.length)errors.push('Choisissez ensemble les fichiers 3DS et DXF.');
-  info(errors.length?errors.join('\n'):'Prêt. Scannez une pièce.');e.target.value='';
+  attente.clear();info(errors.length?errors.join('\n'):'Prêt. Scannez une pièce.');
 }
 $('cao').onchange=importer;
 $('code').onchange=e=>{const v=e.target.value.trim();e.target.value='';if(v)scan(v)};

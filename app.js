@@ -45,8 +45,15 @@ function open(name){
   const seen={};meshes=[];o.traverse(m=>{if(!m.isMesh)return;seen[m.name]=(seen[m.name]||0)+1;const p=cur.parts.find(p=>p.object===m.name+'#'+seen[m.name]);if(!p)return;
     m.geometry.computeVertexNormals();m.geometry.computeBoundingBox();m.userData={p,edges:new THREE.EdgesGeometry(m.geometry)};meshes.push(m)});
 }
-function ecran(nom,titre){$('piece').hidden=nom!=='piece';$('projet').hidden=nom!=='projet';$('see').hidden=nom==='projet';
+function ecran(nom,titre){document.querySelector('.row').hidden=false;$('piece').hidden=nom!=='piece';$('projet').hidden=nom!=='projet';$('see').hidden=nom==='projet';
   document.querySelector('main').classList.toggle('result',!!nom);$('title').textContent=titre||'Atelier';$('choices').replaceChildren()}
+// Plusieurs pièces du même nom : la 3D montre tout de suite chaque emplacement possible
+function apercu(found){
+  const k=found[0].k;if(cur!==k)open(k.name);const refs=new Set(found.filter(x=>x.k===k).map(x=>x.p.ref));
+  sel=null;ecran('piece',court(found[0].p.name));document.querySelector('.row').hidden=true;
+  $('n0').textContent=(cur.projet||cur.name)+' · '+refs.size+' emplacements possibles';
+  V[0].box=null;V[0].set(meshes,m=>refs.has(m.userData.p.ref)?peindre(m,0xff6a00):peindre(m,0xcdbfa9,.2));V[0].frame();scrollTo(0,0);
+}
 function info(t){$('info').textContent=t}
 function show(ref){scrollTo(0,0);
   const p=cur.parts.find(p=>p.ref===ref);sel=ref;info('');ecran('piece',court(p.name));
@@ -99,7 +106,7 @@ async function scan(code){
   const go=({k,p})=>{if(cur!==k)open(k.name);return mark(p)};
   if(!found.length){info('Pièce inconnue : '+code);return}
   if(found.length===1)return go(found[0]);
-  info(`${code} : ${found.length} pièces.\nChoisissez le caisson et la dimension de l’étiquette.`);ecran('');
+  info(`${code} : ${found.length} pièces.\nChoisissez le caisson et la dimension de l’étiquette.`);apercu(found);
   $('choices').replaceChildren(...found.map(x=>{const t=document.createElement('button');    t.textContent=`${x.k.projet||x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
 }
 // Les fichiers peuvent être choisis ensemble ou l'un après l'autre

@@ -9,10 +9,12 @@ button,.btn,input,select{font:inherit;min-height:48px;border:1px solid #5d7484;b
 .card{background:#fff;color:#17242b;border-radius:18px;padding:8px 6px 6px;text-align:center;min-width:0}.card b{display:block;font-size:14px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.v{position:relative;width:100%;height:36vh;touch-action:none}.row .v{height:26vh}
 .v canvas{position:absolute;inset:0}.v canvas+canvas{pointer-events:none}video{width:100%;max-height:45vh;background:#000;border-radius:14px}
-#info{white-space:pre-line}#choices button{display:block;width:100%;text-align:left;white-space:pre-line;margin-bottom:6px}
+#info{white-space:pre-line}#choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}#choices:empty{display:none}#choices button{white-space:pre-line;font-size:13px;padding:6px;align-content:start;overflow-wrap:anywhere}#choices img{display:block;width:100%;border-radius:10px;margin-bottom:4px}
+header{position:sticky;top:0;z-index:5;background:#13202a;padding:8px 0;gap:10px}h1{flex:1}#menu{font-size:24px;width:48px}#see{display:none}#tiroir button{display:block;width:100%;margin:4px 0;text-align:left;color:#f2f5f6}
 </style>
 <main>
-<header><h1 id="title">Atelier</h1><label class="btn">+ Importer<input type="file" id="cao" multiple hidden></label></header>
+<header><button id="menu" aria-label="Projets">⋮</button><h1 id="title">Atelier</h1><label class="btn">+ Importer<input type="file" id="cao" multiple hidden></label></header>
+<nav id="tiroir" class="card" hidden></nav>
 <video id="v" playsinline muted hidden></video><div id="info"></div>
 <section id="piece" hidden>
  <div class="card"><b id="n0"></b><div class="v" id="v0"></div></div><p></p>
@@ -20,8 +22,8 @@ button,.btn,input,select{font:inherit;min-height:48px;border:1px solid #5d7484;b
 </section>
 <div id="choices"></div>
 <section id="projet" hidden>
- <select id="proj" style="width:100%"></select><p></p><div class="card"><b id="n3"></b><div class="v" id="v3" style="height:55vh"></div></div>
- <p style="text-align:center">Touchez un caisson pour voir ses cotes</p><button id="explode" style="width:100%">Vue éclatée</button>
+ <select id="proj" style="width:100%"></select><p></p><select id="cab" style="width:100%" aria-label="Caisson"></select><p></p><div class="card"><b id="n3"></b><div class="v" id="v3" style="height:55vh"></div></div>
+ <p style="text-align:center">Touchez un caisson pour le voir seul</p><button id="explode" style="width:100%">Vue éclatée</button>
 </section>
 <button id="see">Voir un projet</button>
 <button class="scan" id="scan" aria-label="Scanner un QR"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 12h10"/></svg></button>

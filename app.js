@@ -1,3 +1,4 @@
+import {lire,lier} from './pdf.js';
 import {build} from './import.js';
 import * as THREE from 'three';
 import {OrbitControls} from './vendor/OrbitControls.js';
@@ -53,6 +54,26 @@ function apercu(found){
   sel=null;ecran('piece',court(found[0].p.name));document.querySelector('.row').hidden=true;
   $('n0').textContent=(cur.projet||cur.name)+' · '+refs.size+' emplacements possibles';
   V[0].box=null;V[0].set(meshes,m=>refs.has(m.userData.p.ref)?peindre(m,0xff6a00):peindre(m,0xcdbfa9,.2));V[0].frame();scrollTo(0,0);
+  setTimeout(()=>illustrer(found),50);
+}
+// Une image 3D par pièce possible : son caisson, la pièce en orange (un seul moteur pour toutes)
+let photo;
+async function illustrer(found){
+  photo??=new THREE.WebGLRenderer({antialias:true});photo.setSize(320,320,false);
+  const cartes=[...$('choices').children];
+  for(const [i,x] of found.entries()){
+    const b=cartes[i];if(!b?.isConnected)return;if(x.k!==cur)continue;
+    const cab=cabDe(x.p),sc=new THREE.Scene(),grp=new THREE.Group();grp.rotation.x=-Math.PI/2;sc.background=new THREE.Color(0xffffff);
+    sc.add(grp,new THREE.HemisphereLight(0xffffff,0x777777,2.4));
+    for(const s of meshes.filter(m=>cab?cabDe(m.userData.p)===cab:m.userData.p===x.p)){
+      const on=s.userData.p===x.p,m=new THREE.Mesh(s.geometry,new THREE.MeshLambertMaterial({color:on?0xff6a00:0xcdbfa9,transparent:!on,opacity:on?1:.2,depthWrite:on}));
+      m.position.copy(s.position);m.add(new THREE.LineSegments(s.userData.edges,new THREE.LineBasicMaterial({color:0x333333})));grp.add(m)}
+    sc.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(grp),c=box.getCenter(new THREE.Vector3()),r=box.getSize(new THREE.Vector3()).length()/2,cam=new THREE.PerspectiveCamera(30,1,1,1e6);
+    cam.position.copy(c).add(new THREE.Vector3(.6,.45,1).normalize().multiplyScalar(r/Math.sin(Math.PI/12)*1.1));cam.lookAt(c);cam.updateMatrixWorld();photo.render(sc,cam);
+    const cv=document.createElement('canvas');cv.width=cv.height=320;const g=cv.getContext('2d');g.drawImage(photo.domElement,0,0,320,320);
+    const img=new Image();img.src=cv.toDataURL();img.alt=x.p.name;b.prepend(img);
+    await new Promise(requestAnimationFrame);
+  }
 }
 function info(t){$('info').textContent=t}
 function show(ref){scrollTo(0,0);
@@ -66,20 +87,26 @@ function voir(name){
   if(!packs[name])return info('Importez d’abord un projet.');
   open(name);sel=null;info('');ecran('projet','Voir un projet');
   $('proj').replaceChildren(...Object.keys(packs).map(n=>new Option(packs[n].projet||n,n)));$('proj').value=name;
-  $('n3').textContent=(cur.projet||name)+' · '+cur.parts.length+' pièces';eclate=false;$('explode').textContent='Vue éclatée';
-  V[3].box=null;V[3].set(meshes,matiere);V[3].frame();
+  $('cab').replaceChildren(new Option('Tout le projet',''),...[...new Set(meshes.map(m=>cabDe(m.userData.p)).filter(Boolean))].map(c=>new Option(c,c)));
+  isoler('');
 }
 let eclate=false,down;
+// Caisson seul : choisi dans la liste ou touché dans le projet ('' = tout le projet)
+let choisis=[];
+function isoler(cab){
+  choisis=cab?meshes.filter(m=>cabDe(m.userData.p)===cab):meshes;eclate=false;$('explode').textContent='Vue éclatée';
+  V[3].box=null;V[3].set(choisis,matiere);V[3].frame();if(cab)V[3].box=new THREE.Box3().setFromObject(V[3].grp);
+  $('cab').value=cab;$('n3').textContent=cab||(cur.projet||cur.name)+' · '+cur.parts.length+' pièces';
+}
+$('cab').onchange=e=>isoler(e.target.value);
 $('explode').onclick=()=>{eclate=!eclate;$('explode').textContent=eclate?'Vue assemblée':'Vue éclatée';V[3].box=null;
-  const all=new THREE.Box3();meshes.forEach(m=>all.union(m.geometry.boundingBox));const mid=all.getCenter(new THREE.Vector3());
-  V[3].list.forEach((m,i)=>{matiere(m);m.position.copy(meshes[i].position);if(eclate)m.position.addScaledVector(meshes[i].geometry.boundingBox.getCenter(new THREE.Vector3()).sub(mid),.35)});V[3].frame()};
+  const all=new THREE.Box3();choisis.forEach(m=>all.union(m.geometry.boundingBox));const mid=all.getCenter(new THREE.Vector3());
+  V[3].list.forEach((m,i)=>{m.position.copy(choisis[i].position);if(eclate)m.position.addScaledVector(choisis[i].geometry.boundingBox.getCenter(new THREE.Vector3()).sub(mid),.35)});V[3].frame()};
 const dom=V[3].R.domElement;
 dom.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
-dom.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;
+dom.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>8||$('cab').value)return;
   const r=dom.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),V[3].cam);
-  const hit=ray.intersectObjects(V[3].list,false)[0],cab=hit&&cabDe(hit.object.userData.p),box=new THREE.Box3();
-  V[3].grp.updateMatrixWorld(true);V[3].list.forEach(m=>{matiere(m);if(cab&&cabDe(m.userData.p)===cab){peindre(m,0xff8a2a);box.expandByObject(m)}});
-  V[3].box=cab?box:null;$('n3').textContent=cab||(cur.projet||cur.name)});
+  const hit=ray.intersectObjects(V[3].list,false)[0];if(hit&&cabDe(hit.object.userData.p))isoler(cabDe(hit.object.userData.p))});
 $('proj').onchange=e=>voir(e.target.value);
 $('see').onclick=()=>voir(cur?.name||Object.keys(packs)[0]);
 // Les QR OptiNest contiennent le nom de la pièce : s'il y en a plusieurs, l'ouvrier choisit
@@ -102,28 +129,34 @@ async function scan(code){
   // Recherche dans tous les projets, le projet ouvert en premier
   const all=Object.values(packs).filter(k=>!tag||plat(k.name).includes(plat(tag))||plat(k.projet||'')===plat(tag)).sort((a,b)=>(b===cur)-(a===cur)).flatMap(k=>k.parts.map(p=>({k,p})));
   let found=all.filter(x=>x.p.ref===code);
-  if(!found.length)found=all.filter(x=>norm(x.p.name)===norm(code));
   const go=({k,p})=>{if(cur!==k)open(k.name);return mark(p)};
+  const num=code.match(/^(?:pi[eè]ce\s*n°\s*)?(\d+)$/i)?.[1];
+  if(num){found=all.filter(x=>x.k.numeros?.[num]?.includes(x.p.ref));
+    if(found.length&&new Set(found.map(x=>x.k)).size===1){go(found[0]);if(found.length>1){const refs=new Set(found.map(x=>x.p.ref));
+      V[0].set(meshes,m=>refs.has(m.userData.p.ref)?peindre(m,0xff6a00):peindre(m,0xcdbfa9,.2));V[0].frame();info(`Pièce n° ${num} : ${refs.size} emplacements identiques.`)}return}}
+  if(!found.length&&!num)found=all.filter(x=>norm(x.p.name)===norm(code));
   if(!found.length){info('Pièce inconnue : '+code);return}
   if(found.length===1)return go(found[0]);
-  info(`${code} : ${found.length} pièces.\nChoisissez le caisson et la dimension de l’étiquette.`);apercu(found);
+  info(`${code} : ${found.length} pièces.\nComparez le caisson et la dimension avec l’étiquette.`);apercu(found);
   $('choices').replaceChildren(...found.map(x=>{const t=document.createElement('button');    t.textContent=`${x.k.projet||x.k.name}\n${x.p.name} : ${x.p.length} × ${x.p.width}`;t.onclick=()=>go(x);return t}));
 }
 // Les fichiers peuvent être choisis ensemble ou l'un après l'autre
 const attente=new Map();
 let partages=0,echecs=0;
 async function importer(e){
-  for(const f of e.target.files)if(/\.(3ds|dxf)$/i.test(f.name))attente.set(f.name.toLowerCase(),f);
+  for(const f of e.target.files)if(/\.(3ds|dxf|pdf)$/i.test(f.name))attente.set(f.name.toLowerCase(),f);
   e.target.value='';
   const de=x=>[...attente.values()].filter(f=>f.name.toLowerCase().endsWith(x)),key=f=>f.name.replace(/\.[^.]+$/,'').toLowerCase();
   const models=de('.3ds'),dxfs=de('.dxf'),errors=[];let n=0;partages=0;
+  if(!models.length&&!dxfs.length&&de('.pdf').length)return etiquettes(de('.pdf'));
   if(!models.length||!dxfs.length)return info(models.length?'3DS reçu. Appuyez encore sur « + Importer » et choisissez le DXF.':dxfs.length?'DXF reçu. Appuyez encore sur « + Importer » et choisissez le 3DS.':'Choisissez le fichier 3DS et le fichier DXF.');
   info('Patientez…');
   for(const m of models){
     const d=dxfs.find(f=>key(f)===key(m))||(models.length===1&&dxfs.length===1?dxfs[0]:null);
     if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
-    try{const p=await build(m,d);packs[p.name]=p;await save(p);n++;if(localStorage.jeton){await publier(m,d,p);partages++}}catch(x){errors.push(m.name+' : '+x.message)}
+    try{const p=await build(m,d);p.numeros=packs[p.name]?.numeros;packs[p.name]=p;await save(p);n++;if(localStorage.jeton){await publier(m,d,p);partages++}}catch(x){errors.push(m.name+' : '+x.message)}
   }
+  if(de('.pdf').length&&n)return etiquettes(de('.pdf'));
   attente.clear();info(errors.length?errors.join('\n'):partages?'Prêt. Projet envoyé à tous les appareils.':'Prêt. Scannez une pièce.');
 }
 $('cao').onchange=importer;
@@ -157,10 +190,10 @@ async function synchroniser(){
     for(const m of files.filter(f=>/\.3ds$/i.test(f.name))){
       const d=files.find(f=>/\.dxf$/i.test(f.name)&&base(f)===base(m));
       if(!d){errors.push(m.name+' : DXF de même nom introuvable');continue}
-      const ver=m.sha+d.sha,name=m.name.replace(/\.3ds$/i,'');vus.add(name);
+      const num=files.find(f=>f.name.toLowerCase()===base(m)+'.num.json'),ver=m.sha+d.sha+(num?.sha||''),name=m.name.replace(/\.3ds$/i,'');vus.add(name);
       if(packs[name]?.ver===ver)continue;
       try{const get=async f=>{const x=await fetch(f.download_url);if(!x.ok)throw new Error('téléchargement impossible');return new File([await x.blob()],f.name)};
-        const p=await build(await get(m),await get(d));p.ver=ver;packs[p.name]=p;await save(p)}
+        const p=await build(await get(m),await get(d));p.ver=ver;if(num)p.numeros=await (await fetch(num.download_url)).json();packs[p.name]=p;await save(p)}
       catch(x){errors.push(m.name+' : '+x.message)}
     }
     // un projet partagé supprimé de GitHub disparaît aussi des appareils
@@ -173,16 +206,34 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)synchronis
 
 // Envoi vers le dossier partagé, seulement depuis l'appareil qui a la clé (PC du bureau)
 async function publier(m,d,p){
-  const shas=[],base=m.name.replace(/\.3ds$/i,''),headers={Authorization:'Bearer '+localStorage.jeton,Accept:'application/vnd.github+json'};
-  for(const [f,ext] of [[m,'.3ds'],[d,'.dxf']]){
-    const url=`https://api.github.com/repos/${DEPOT}/contents/projets/${encodeURIComponent(base+ext)}`;
-    const old=await fetch(url,{headers,cache:'no-store'});
-    let bin='';new Uint8Array(await f.arrayBuffer()).forEach(x=>bin+=String.fromCharCode(x));
-    const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Projet '+base,content:btoa(bin),sha:old.ok?(await old.json()).sha:undefined})});
-    if(!r.ok)throw new Error('enregistré sur ce PC, mais l’envoi a échoué ('+r.status+'). Vérifiez la clé de partage.');
-    shas.push((await r.json()).content.sha);
-  }
+  const shas=[],base=m.name.replace(/\.3ds$/i,'');
+  for(const [f,ext] of [[m,'.3ds'],[d,'.dxf']])shas.push(await envoyer(base+ext,new Uint8Array(await f.arrayBuffer())));
+  if(p.numeros)shas.push(await envoyer(base+'.num.json',new TextEncoder().encode(JSON.stringify(p.numeros))));
   p.ver=shas.join('');await save(p);
 }
 $('cle').onclick=()=>{const k=prompt('Clé de partage GitHub (uniquement sur le PC du bureau) :',localStorage.jeton||'');
   if(k===null)return;if(k.trim())localStorage.jeton=k.trim();else localStorage.removeItem('jeton');info(k.trim()?'Partage activé sur cet appareil.':'Partage désactivé.')};
+
+async function envoyer(nom,octets){
+  const url=`https://api.github.com/repos/${DEPOT}/contents/projets/${encodeURIComponent(nom)}`,headers={Authorization:'Bearer '+localStorage.jeton,Accept:'application/vnd.github+json'};
+  const old=await fetch(url,{headers,cache:'no-store'});let bin='';octets.forEach(x=>bin+=String.fromCharCode(x));
+  const r=await fetch(url,{method:'PUT',headers,body:JSON.stringify({message:'Projet '+nom,content:btoa(bin),sha:old.ok?(await old.json()).sha:undefined})});
+  if(!r.ok)throw new Error('L’envoi a échoué ('+r.status+'). Vérifiez la clé de partage.');
+  return (await r.json()).content.sha;
+}
+async function etiquettes(pdfs){
+  info('Lecture des étiquettes…');const msg=[];
+  try{for(const f of pdfs){
+    const labels=await lire(f),debut=labels[0]?.projet.replace(/…$/,'').toLowerCase();
+    const p=Object.values(packs).find(k=>debut&&(k.projet||k.name).toLowerCase().startsWith(debut));
+    if(!p){msg.push(labels.length?'Importez d’abord le 3DS et le DXF de ces étiquettes.':'Aucun « Pièce n° » dans ce PDF.');continue}
+    const nb=lier(p,labels);await save(p);
+    if(localStorage.jeton){const ver=await envoyer(p.name+'.num.json',new TextEncoder().encode(JSON.stringify(p.numeros)));if(p.ver){p.ver+=ver;p.ver='';await save(p)}}
+    msg.push(`Prêt : ${nb} numéros reliés sur ${Object.keys(p.numeros).length}.`)}}
+  catch(x){msg.push(x.message)}
+  attente.clear();info(msg.join('\n'));synchroniser();
+}
+// Menu des projets
+$('menu').onclick=()=>{const t=$('tiroir');t.hidden=!t.hidden;
+  t.replaceChildren(...Object.keys(packs).map(n=>{const b=document.createElement('button');b.textContent=packs[n].projet||n;b.onclick=()=>{t.hidden=true;voir(n)};return b}));
+  if(!t.children.length)t.textContent='Aucun projet pour le moment.'};

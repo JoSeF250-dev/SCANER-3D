@@ -132,6 +132,8 @@ async function scan(code){
   const go=({k,p})=>{if(cur!==k)open(k.name);return mark(p)};
   const num=code.match(/^(?:pi[eè]ce\s*n°\s*)?(\d+)$/i)?.[1];
   if(num){found=all.filter(x=>x.k.numeros?.[num]?.includes(x.p.ref));
+    // les numéros recommencent à chaque projet : le projet ouvert est prioritaire
+    if(found.some(x=>x.k===cur))found=found.filter(x=>x.k===cur);
     if(found.length&&new Set(found.map(x=>x.k)).size===1){go(found[0]);if(found.length>1){const refs=new Set(found.map(x=>x.p.ref));
       V[0].set(meshes,m=>refs.has(m.userData.p.ref)?peindre(m,0xff6a00):peindre(m,0xcdbfa9,.2));V[0].frame();info(`Pièce n° ${num} : ${refs.size} emplacements identiques.`)}return}}
   if(!found.length&&!num)found=all.filter(x=>norm(x.p.name)===norm(code));

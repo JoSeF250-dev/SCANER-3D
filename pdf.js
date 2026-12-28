@@ -15,15 +15,18 @@ export async function lire(file){
       await page.render({canvasContext:g,viewport:vp}).promise;
       items.forEach((it,i)=>{const d=it.s.match(/^([\d.]+) × ([\d.]+)$/);if(!d||i<1)return;
         // le nom est avant ou après les cotes selon l'ordre choisi dans OptiNest (avant : la matière « …, 17 »)
-        const nom=/, ?\d+$/.test(items[i-1].s)?items[i+1]?.s:items[i-1].s;if(!nom)return;
+        
         const [x,y]=vp.convertToViewportPoint(it.t.transform[4]+it.t.width/2,it.t.transform[5]);
         const im=g.getImageData(Math.max(0,x-35*E),Math.max(0,y),70*E,62*E),q=window.jsQR(im.data,im.width,im.height),n=q&&q.data.match(/(\d+)\s*$/);
-        if(n)out.push({n:n[1],nom,projet:q.data.replace(/\s*(pi[eè]ce\s*n°\s*)?\d+\s*$/i,'')||items[i-3]?.s||'',d:[+d[1],+d[2]].sort((a,b)=>b-a)})})}}
+        if(!n)return;const projet=q.data.replace(/\s*(pi[eè]ce\s*n°\s*)?\d+\s*$/i,'');
+        // « projet, matière, cotes, nom » : le projet est 2 lignes avant ; sinon le nom précède les cotes
+        const avant=(items[i-2]?.s||'').replace(/…$/,''),nom=projet&&avant&&projet.startsWith(avant)?items[i+1]?.s:items[i-1].s;
+        if(nom)out.push({n:n[1],nom,projet:projet||items[i-3]?.s||'',d:[+d[1],+d[2]].sort((a,b)=>b-a)})})}}
   return out;
 }
 // Numéro → pièces 3D de même nom et de mêmes cotes (le 3D inclut le chant : tolérance 3 mm)
 export function lier(p,labels){
-  const norm=s=>s.split(' | ').pop().replace(/(_\d+| *\(\d+\))+$/,'').replace(/([a-z\]])\d$/i,'$1').replace(/ *\[\d+\]/g,'').replace(/…$/,'').trim().toLowerCase();
+  const norm=s=>s.split(' | ').pop().replace(/(_\d+| *\(\d+\))+$/,'').replace(/([a-z\]])\d$/i,'$1').replace(/ *\[\d+\]/g,'').replace(/…$/,'').replace(/ *\[\d*$/,'').trim().toLowerCase();
   p.numeros={};
   for(const l of labels){
     // « Joue [droite, gauche] » regroupe joue droite et joue gauche

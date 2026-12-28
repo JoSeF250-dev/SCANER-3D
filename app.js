@@ -237,5 +237,27 @@ async function etiquettes(pdfs){
 }
 // Menu des projets
 $('menu').onclick=()=>{const t=$('tiroir');t.hidden=!t.hidden;
-  t.replaceChildren(...Object.keys(packs).map(n=>{const b=document.createElement('button');b.textContent=packs[n].projet||n;b.onclick=()=>{t.hidden=true;voir(n)};return b}));
+  t.replaceChildren(...Object.keys(packs).map(n=>{const ligne=document.createElement('div'),b=document.createElement('button'),x=document.createElement('button');
+    ligne.style.cssText='display:flex;gap:8px';b.textContent=packs[n].projet&&!/_\d+$/.test(n)?packs[n].projet:n;b.onclick=()=>{t.hidden=true;voir(n)};
+    x.textContent='Supprimer';x.style.cssText='width:auto;flex:none;color:#ffb3a7';x.onclick=()=>supprimer(n);ligne.append(b,x);return ligne}));
   if(!t.children.length)t.textContent='Aucun projet pour le moment.'};
+
+// Suppression : sur l'appareil, et dans le dossier partagé depuis le PC qui a la clé
+async function supprimer(n){
+  const partage=!!packs[n].ver;
+  if(partage&&!localStorage.jeton)return info('Ce projet est partagé : supprimez-le depuis le PC du bureau.');
+  if(!confirm('Supprimer « '+n+' »'+(partage?' sur tous les appareils ?':' ?')))return;
+  try{
+    if(localStorage.jeton){
+      const headers={Authorization:'Bearer '+localStorage.jeton,Accept:'application/vnd.github+json'};
+      const r=await fetch(`https://api.github.com/repos/${DEPOT}/contents/projets`,{headers,cache:'no-store'});
+      if(!r.ok&&r.status!==404)throw new Error('Suppression impossible ('+r.status+'). Vérifiez la clé de partage.');
+      for(const f of r.ok?await r.json():[]){if(f.name.replace(/(\.num\.json|\.3ds|\.dxf)$/i,'')!==n)continue;
+        const d=await fetch(f.url.split('?')[0],{method:'DELETE',headers,body:JSON.stringify({message:'Suppression '+f.name,sha:f.sha})});
+        if(!d.ok)throw new Error('Suppression impossible ('+d.status+').')}
+    }
+    delete packs[n];(await store('readwrite')).delete(n);
+    if(cur?.name===n){cur=null;meshes=[];ecran('')}
+    $('tiroir').hidden=true;info('Projet supprimé.');
+  }catch(x){info(x.message)}
+}
